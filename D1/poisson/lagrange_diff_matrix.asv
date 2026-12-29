@@ -1,0 +1,23 @@
+function[D] = lagrange_diff_matrix(xi)
+xi=xi(:);%reshape into a colume vector
+n=length(xi);
+lambda=zeros(n,1);%initialize lambda,the barycentric interpolation weights
+D=zeros(n,n);
+for j=1:n
+    idx=[1:j-1,j+1:n];%exclude j
+    lambda(j)=(prod(xi(j)-xi(idx)))^-1;
+end
+for i=1:n
+    for j=1:n
+        if i~=j%for non-diagonal entries
+            D(i,j)=lambda(j)/(lambda(i)*(xi(i)-xi(j)));
+        end
+    end
+end
+for i=1:n
+    D(i,i)=-sum(D(i,:));
+    %For diagonal elements:since sum(D(i,:))=0 and D(i,i) is
+    %initialized to 0,set D(i,i) to the negative sum of the other
+    % elements in row i
+end
+end

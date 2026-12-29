@@ -1,0 +1,46 @@
+% main_sem1d.m
+clear; clc;
+
+%% 1. 问题设置
+p = 4;
+Ne = 2;
+edges = linspace(0, 1, Ne + 1);
+
+f = @(x) pi^2 * sin(pi*x);
+u_exact = @(x) sin(pi*x);
+
+[xi,w]=gll_nodes_weights(p);
+
+% TODO: 实现求导矩阵函数
+D = lagrange_diff_matrix(xi);
+
+%% 3. 全局数据
+% TODO: 确定共享端点后的全局节点数 Ng
+% TODO: 初始化全局坐标 X、刚度矩阵 K、载荷向量 F
+[X, K, F, conn] = init_global_data(edges, xi);
+
+%% 4. 遍历单元
+for e = 1:Ne
+    a = edges(e);
+    b = edges(e+1);
+
+    % TODO: 计算映射的 Jacobian J
+    % TODO: 将 xi 映射为物理坐标 xe
+
+    % TODO: 构造本单元的局部到全局编号 idx
+
+    % TODO: 计算单元刚度矩阵 Ke
+    % TODO: 计算单元载荷向量 Fe
+
+    % TODO: 把 xe 写入 X 对应位置
+    % TODO: 将 Ke、Fe 累加到全局 K、F
+end
+
+%% 5. 边界条件与求解
+% TODO: 找出两端边界节点和内部自由节点
+% TODO: 设置边界值
+% TODO: 解内部自由度对应的线性方程组
+
+%% 6. 检查结果
+% TODO: 比较 U 与 u_exact(X)，计算节点最大绝对误差
+% TODO: 绘制数值解节点和解析解曲线

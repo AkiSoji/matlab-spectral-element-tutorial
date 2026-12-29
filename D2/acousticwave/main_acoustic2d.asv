@@ -1,0 +1,125 @@
+%% main_acoustic2d.m
+clear; clc;
+
+%% 1. 空间离散与物理参数
+pOrder = 4;              % 每个方向的多项式阶数
+Nelx = 20;               % x 方向单元数
+Nely = 20;               % y 方向单元数
+
+xRange = [0, 1];
+yRange = [0, 1];
+
+rho = 1.0;               % 密度（第一版设为常数）
+c = 1.0;                  % 声速（第一版设为常数）
+
+%% 2. 时间设置
+tFinal = 1.0;
+dt = 1e-3;                % TODO: 后面根据稳定性条件选择
+Nt = ceil(tFinal / dt);
+dt = tFinal / Nt;         % 让最后一步正好到 tFinal
+
+%% 3. GLL 节点、权重和一维求导矩阵
+[xi, w] = gll_nodes_weights(pOrder);
+D = lagrange_diff_matrix(xi);
+
+%% 4. 创建二维四边形网格
+% X、Y：全局节点的物理坐标
+% conn(e,:)：第 e 个单元的局部节点到全局节点编号
+% boundaryNodes：边界节点编号
+[X, Y, conn, boundaryNodes] = ...
+    make_quad_mesh(xRange, yRange, Nelx, Nely, xi);
+Ng = length(X);
+
+%% 5. 组装全局质量矩阵和刚度矩阵
+% 几何映射在每个 GLL 求积点计算，因此 Jacobian 可随点变化
+[M, K] = assemble_acoustic_matrices( ...
+    X, Y, conn, xi, w, D, rho, c);
+
+%% 6. 定义声源
+
+
+
+% 按 GLL collocation 组装时，M 通常是对角的
+% 先取出对角线，供显式时间推进使用
+Mdiag = diag(M);
+
+%% 7. 初始条件和边界条件
+p_now = zeros(Ng, 1);      % p(x,y,0)
+v_now = zeros(Ng, 1);      % p_t(x,y,0)
+
+
+
+bc = boundaryNodes(:);
+free = setdiff((1:Ng)', bc);
+bc_values = zeros(numel(bc), 1);
+%bc_values = 2*ones(numel(bc), 1);
+K_ff = K(free, free);
+K_fb = K(free, bc);
+mass_free = Mdiag(free);
+boundary_term = K_fb * bc_values;
+% 固定声压边界 p=0
+p_now(boundaryNodes) = bc_values;
+v_now(boundaryNodes) = 0;
+
+% 初始加速度：M*a0 = F(0) - K*p(0)
+F_now = source(0, X, Y);
+
+a_now = zeros(Ng, 1);
+a_now(free) = ...
+    (F_now(free) - K_ff*p_now(free) - boundary_term) ...
+    ./ mass_free;
+%if M is not a diag
+%a_now = M \ (F_now - K*p_now);
+
+% 中心差分所需的前一时刻解 p^{-1}
+p_prev = p_now - dt*v_now + 0.5*dt^2*a_now;
+
+p_prev(bc) = bc_values;
+
+%% 8. 时间推进
+% 记录若干时刻，方便之后画传播过程
+saveEvery = 10;
+numSaved = floor(Nt/saveEvery) + 1;
+
+snapshots = zeros(Ng, numSaved);
+times = zeros(1, numSaved);
+
+snapshots(:,1) = p_now;
+times(1) = 0;
+saveIndex = 2;
+
+for n = 1:Nt
+
+    % 更新前，p_now 对应的时间
+    t_now = (n-1)*dt;
+    F_now = source(t_now, X, Y);
+
+    % 内部方程的右端，显式扣除已知边界贡献
+    rhs_free = F_now(free) ...
+             - K_ff*p_now(free) ...
+             - boundary_term;
+
+    % 下一时间层
+    p_next = zeros(Ng, 1);
+
+    % 指定边界值
+    p_next(bc) = bc_values;
+
+    % 只更新内部自由度
+    p_next(free) = 2*p_now(free) - p_prev(free) ...
+                + dt^2 * rhs_free ./ mass_free;
+
+    % 更新三个时间层
+    p_prev = p_now;
+    p_now = p_next;
+
+    % 保存快照，同时确保保存最终时刻
+    if mod(n, saveEvery) == 0 || n == Nt
+        snapshots(:,saveIndex) = p_now;
+        times(saveIndex) = n*dt;
+        saveIndex = saveIndex + 1;
+    end
+end
+
+%% 9. 显示结果
+plot_pressure_snapshots(X, Y, conn, snapshots, times);
